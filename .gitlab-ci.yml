@@ -33,9 +33,9 @@ variables:
     - echo "Xcode $(xcodebuild -version | head -1)"
     - echo "Architecture $(uname -m)"
 
-# Rocky Linux template
+# Rocky Linux template (Rocky 10 not yet available, using 9)
 .rocky_linux:
-  image: rockylinux:10
+  image: rockylinux:9
   before_script:
     - dnf install -y epel-release
     - dnf update -y
