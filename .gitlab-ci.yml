@@ -12,10 +12,7 @@ stages:
   - deploy
 
 variables:
-  # Qt version for builds
-  QT_VERSION: "6.7.0"
-  # Artifact retention
-  ARTIFACT_RETENTION: "30 days"
+  # Artifact retention (literal value - variables not supported)
   # Package version (from app/version.txt or CI_COMMIT_TAG)
   MOONLIGHT_VERSION: "6.1.0"
 
@@ -49,20 +46,22 @@ build-darwin:
   extends: .macos_saas_runners
   stage: build
   script:
-    # Install Qt6 via Homebrew
+    # Install Qt6 via Homebrew (use whatever version is current)
     - brew install qt@6 create-dmg node || true
     - export PATH="/opt/homebrew/opt/qt@6/bin:$PATH"
     - export LDFLAGS="-L/opt/homebrew/opt/qt@6/lib"
     - export CPPFLAGS="-I/opt/homebrew/opt/qt@6/include"
+    - export PKG_CONFIG_PATH="/opt/homebrew/opt/qt@6/lib/pkgconfig"
     # Get version
     - export CI_VERSION=$(cat app/version.txt)
     - echo "Building Moonlight version $CI_VERSION"
+    - echo "Using Qt version $(qmake --version)"
     # Initialize submodules
     - git submodule update --init --recursive
-    # Configure with qmake for universal binary
+    # Configure with qmake for arm64 only (M1 runner)
     - mkdir -p build/build-Release
     - cd build/build-Release
-    - qmake ../../moonlight-qt.pro QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" CONFIG+=release
+    - qmake ../../moonlight-qt.pro QMAKE_APPLE_DEVICE_ARCHS="arm64" CONFIG+=release
     # Build
     - make -j$(sysctl -n hw.logicalcpu) release
     # Create app bundle
@@ -88,7 +87,7 @@ build-rocky:
   script:
     # Install build dependencies
     - dnf groupinstall -y "Development Tools"
-    - dnf install -y cmake ninja-build gcc-c++ git
+    - dnf install -y cmake ninja gcc-c++ git
     - dnf install -y qt6-qtbase-devel qt6-qtquick3d-devel qt6-qtdeclarative-devel
     - dnf install -y qt6-qtmultimedia-devel qt6-qtsvg-devel qt6-qtwayland-devel
     - dnf install -y libva-devel libvdpau-devel opus-devel openssl-devel
