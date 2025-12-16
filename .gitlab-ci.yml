@@ -76,7 +76,7 @@ build-darwin:
     paths:
       - build/build-Release/app/Moonlight.app
       - build/Moonlight-*.dsym
-    expire_in: $ARTIFACT_RETENTION
+    expire_in: 30 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG
@@ -112,7 +112,7 @@ build-rocky:
   artifacts:
     paths:
       - build/dist/moonlight
-    expire_in: $ARTIFACT_RETENTION
+    expire_in: 30 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG
@@ -149,7 +149,7 @@ package-darwin:
     paths:
       - build/installer-Release/Moonlight-*.dmg
       - build/installer-Release/Moonlight-*.pkg
-    expire_in: $ARTIFACT_RETENTION
+    expire_in: 30 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG
@@ -195,7 +195,7 @@ package-rocky:
   artifacts:
     paths:
       - build/rpm/*.rpm
-    expire_in: $ARTIFACT_RETENTION
+    expire_in: 30 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG
@@ -265,7 +265,7 @@ sign-darwin:
     paths:
       - build/installer-Release/Moonlight-*.pkg
       - build/installer-Release/Moonlight-*.pkg.sha256
-    expire_in: $ARTIFACT_RETENTION
+    expire_in: 30 days
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_TAG
