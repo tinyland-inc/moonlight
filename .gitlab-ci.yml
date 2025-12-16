@@ -85,9 +85,9 @@ build-rocky:
   extends: .rocky_linux
   stage: build
   script:
-    # Install build dependencies
+    # Install build dependencies (ninja-build is in EPEL)
     - dnf groupinstall -y "Development Tools"
-    - dnf install -y cmake ninja gcc-c++ git
+    - dnf install -y cmake ninja-build gcc-c++ git
     - dnf install -y qt6-qtbase-devel qt6-qtquick3d-devel qt6-qtdeclarative-devel
     - dnf install -y qt6-qtmultimedia-devel qt6-qtsvg-devel qt6-qtwayland-devel
     - dnf install -y libva-devel libvdpau-devel opus-devel openssl-devel
