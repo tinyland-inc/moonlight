@@ -138,12 +138,7 @@ package-darwin:
     # Create PKG installer
     - mkdir -p pkg-root/Applications
     - cp -R build/build-Release/app/Moonlight.app pkg-root/Applications/
-    - pkgbuild \
-        --root pkg-root \
-        --identifier "dev.tinyland.moonlight" \
-        --version "$CI_VERSION" \
-        --install-location "/" \
-        build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg
+    - pkgbuild --root pkg-root --identifier "dev.tinyland.moonlight" --version "$CI_VERSION" --install-location "/" build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg
   artifacts:
     paths:
       - build/installer-Release/Moonlight-*.dmg
