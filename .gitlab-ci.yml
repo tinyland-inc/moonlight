@@ -35,6 +35,7 @@ variables:
   image: rockylinux:9
   before_script:
     - dnf install -y epel-release
+    - dnf config-manager --set-enabled crb
     - dnf makecache
     - dnf update -y
 
