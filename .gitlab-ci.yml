@@ -95,6 +95,8 @@ build-rocky:
     - dnf install -y libva-devel libvdpau-devel opus-devel openssl-devel
     - dnf install -y SDL2-devel SDL2_ttf-devel libdrm-devel
     - dnf install -y pulseaudio-libs-devel alsa-lib-devel
+    # FFmpeg for video decoding (ffmpeg-free from EPEL)
+    - dnf install -y ffmpeg-free-devel
     # Get version
     - export CI_VERSION=$(cat app/version.txt)
     - echo "Building Moonlight version $CI_VERSION"
