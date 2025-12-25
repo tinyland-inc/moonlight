@@ -32,8 +32,12 @@ variables:
     - echo "Xcode $(xcodebuild -version | head -1)"
     - echo "Architecture $(uname -m)"
 
-# Rocky Linux template - uses Tinyland honey runner
+# Rocky Linux template - uses Tinyland honey runner with Docker
 .rocky_linux:
+  tags:
+    - tinyland
+    - linux
+    - docker
   image: rockylinux:9
   before_script:
     - dnf install -y epel-release
