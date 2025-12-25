@@ -20,17 +20,19 @@ variables:
 # Templates
 # =============================================================================
 
-# GitLab SaaS macOS runner template (Apple Silicon M1)
-.macos_saas_runners:
+# Tinyland Darwin Native runner template (petting-zoo-mini M1)
+# Uses self-hosted runner - NO GitLab SaaS runners
+.darwin_native:
   tags:
-    - saas-macos-medium-m1
-  image: macos-14-xcode-15
+    - tinyland
+    - darwin
+    - native
   before_script:
     - echo "Running on macOS $(sw_vers -productVersion)"
     - echo "Xcode $(xcodebuild -version | head -1)"
     - echo "Architecture $(uname -m)"
 
-# Rocky Linux template (Rocky 10 not yet available, using 9)
+# Rocky Linux template - uses Tinyland honey runner
 .rocky_linux:
   image: rockylinux:9
   before_script:
@@ -45,7 +47,7 @@ variables:
 
 # macOS build using Qt6 and qmake
 build-darwin:
-  extends: .macos_saas_runners
+  extends: .darwin_native
   stage: build
   script:
     # Install Qt6 via Homebrew (use whatever version is current)
@@ -126,7 +128,7 @@ build-rocky:
 
 # macOS DMG and PKG creation
 package-darwin:
-  extends: .macos_saas_runners
+  extends: .darwin_native
   stage: package
   needs:
     - job: build-darwin
@@ -203,7 +205,7 @@ package-rocky:
 # =============================================================================
 
 sign-darwin:
-  extends: .macos_saas_runners
+  extends: .darwin_native
   stage: sign
   needs:
     - job: package-darwin
