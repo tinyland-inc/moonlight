@@ -219,9 +219,10 @@ sign-darwin:
     - |
       if [ -n "$APPLE_CERTIFICATE_BASE64" ]; then
         echo "Setting up code signing..."
-        # Create temporary keychain
+        # Create temporary keychain (delete any stale keychain first)
         KEYCHAIN_NAME="signing.keychain-db"
         KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+        security delete-keychain "$KEYCHAIN_NAME" 2>/dev/null || true
         security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
         security set-keychain-settings "$KEYCHAIN_NAME"
         security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
