@@ -235,9 +235,13 @@ sign-darwin:
         security import certificate.p12 -k "$KEYCHAIN_NAME" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -A
 
         # Import installer certificate for productsign
+        # Uses APPLE_INSTALLER_CERTIFICATE_PASSWORD if set, falls back to APPLE_CERTIFICATE_PASSWORD
         if [ -n "$APPLE_INSTALLER_CERTIFICATE_BASE64" ]; then
           echo "$APPLE_INSTALLER_CERTIFICATE_BASE64" | base64 -d > installer_certificate.p12
-          security import installer_certificate.p12 -k "$KEYCHAIN_NAME" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/productsign -A
+          INSTALLER_PWD="${APPLE_INSTALLER_CERTIFICATE_PASSWORD:-$APPLE_CERTIFICATE_PASSWORD}"
+          if ! security import installer_certificate.p12 -k "$KEYCHAIN_NAME" -P "$INSTALLER_PWD" -T /usr/bin/productsign -A; then
+            echo "WARNING: Installer certificate import failed - PKG signing may be skipped"
+          fi
         fi
 
         if [ -n "$APPLE_DEVELOPER_ID_CA_G2" ]; then
@@ -248,25 +252,35 @@ sign-darwin:
         # Set partition list
         security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_NAME"
 
-        # Sign PKG
+        # Sign PKG (graceful fallback if signing fails)
+        PKG_SIGNED=false
         if [ -n "$APPLE_DEVELOPER_ID_INSTALLER" ]; then
-          productsign --sign "$APPLE_DEVELOPER_ID_INSTALLER" \
+          if productsign --sign "$APPLE_DEVELOPER_ID_INSTALLER" \
             --keychain "$KEYCHAIN_NAME" \
             build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg \
-            build/installer-Release/Moonlight-$CI_VERSION.pkg
-          rm build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg
+            build/installer-Release/Moonlight-$CI_VERSION.pkg; then
+            rm build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg
+            PKG_SIGNED=true
 
-          # Notarize
-          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_NOTARIZE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
-            xcrun notarytool submit build/installer-Release/Moonlight-$CI_VERSION.pkg \
-              --apple-id "$APPLE_ID" \
-              --password "$APPLE_NOTARIZE_PASSWORD" \
-              --team-id "$APPLE_TEAM_ID" \
-              --wait
-            xcrun stapler staple build/installer-Release/Moonlight-$CI_VERSION.pkg
+            # Notarize
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_NOTARIZE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+              xcrun notarytool submit build/installer-Release/Moonlight-$CI_VERSION.pkg \
+                --apple-id "$APPLE_ID" \
+                --password "$APPLE_NOTARIZE_PASSWORD" \
+                --team-id "$APPLE_TEAM_ID" \
+                --wait || echo "WARNING: Notarization failed"
+              xcrun stapler staple build/installer-Release/Moonlight-$CI_VERSION.pkg || echo "WARNING: Stapling failed"
+            fi
+          else
+            echo "WARNING: PKG signing failed - falling back to unsigned package"
           fi
         fi
-        echo "Code signing complete"
+
+        # Fall back to unsigned package if signing wasn't attempted or failed
+        if [ "$PKG_SIGNED" = "false" ]; then
+          mv build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg build/installer-Release/Moonlight-$CI_VERSION.pkg || true
+        fi
+        echo "Code signing complete (signed=$PKG_SIGNED)"
       else
         echo "No signing certificate - renaming unsigned package"
         mv build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg build/installer-Release/Moonlight-$CI_VERSION.pkg || true
