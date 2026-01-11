@@ -148,6 +148,27 @@ package-darwin:
     # Create PKG installer
     - mkdir -p pkg-root/Applications
     - cp -R build/build-Release/app/Moonlight.app pkg-root/Applications/
+    # CRITICAL: Sign app bundle BEFORE packaging to prevent killed -9 on macOS
+    # Qt plugins from macdeployqt have broken/missing signatures that cause
+    # "code has no resources but signature indicates they must be present" errors
+    # Ad-hoc signing (--sign -) is sufficient for local execution
+    - |
+      echo "Signing app bundle (ad-hoc)..."
+      # First, remove any existing broken signatures from Qt plugins
+      find pkg-root/Applications/Moonlight.app -name "*.dylib" -o -name "*.framework" 2>/dev/null | while read lib; do
+        codesign --remove-signature "$lib" 2>/dev/null || true
+      done
+      # Sign all frameworks and dylibs first (inside-out signing)
+      find pkg-root/Applications/Moonlight.app/Contents/Frameworks -name "*.framework" -o -name "*.dylib" 2>/dev/null | while read lib; do
+        codesign --force --sign - "$lib" 2>/dev/null || true
+      done
+      # Sign all plugins
+      find pkg-root/Applications/Moonlight.app/Contents/PlugIns -name "*.dylib" 2>/dev/null | while read lib; do
+        codesign --force --sign - "$lib" 2>/dev/null || true
+      done
+      # Finally sign the main app bundle
+      codesign --force --deep --sign - pkg-root/Applications/Moonlight.app
+      echo "App bundle signed successfully"
     - pkgbuild --root pkg-root --identifier "dev.tinyland.moonlight" --version "$CI_VERSION" --install-location "/" build/installer-Release/Moonlight-$CI_VERSION-unsigned.pkg
   artifacts:
     paths:
