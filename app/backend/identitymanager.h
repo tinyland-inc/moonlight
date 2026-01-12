@@ -17,6 +17,9 @@ public:
     QByteArray
     getPrivateKey();
 
+    QString
+    getCertificateFingerprint();
+
     QSslConfiguration
     getSslConfig();
 

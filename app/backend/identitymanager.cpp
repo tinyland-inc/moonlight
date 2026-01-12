@@ -2,6 +2,7 @@
 #include "utils.h"
 
 #include <QDebug>
+#include <QCryptographicHash>
 
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
@@ -225,4 +226,13 @@ QByteArray
 IdentityManager::getPrivateKey()
 {
     return m_CachedPrivateKey;
+}
+
+QString
+IdentityManager::getCertificateFingerprint()
+{
+    QSslCertificate cert = getSslCertificate();
+    QByteArray der = cert.toDer();
+    QByteArray hash = QCryptographicHash::hash(der, QCryptographicHash::Sha256);
+    return hash.toHex().toUpper();
 }

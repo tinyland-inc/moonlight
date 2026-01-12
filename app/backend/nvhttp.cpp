@@ -20,7 +20,8 @@
 
 NvHTTP::NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert, QNetworkAccessManager* nam) :
     m_Nam(nam ? nam : new QNetworkAccessManager(this)),
-    m_ServerCert(serverCert)
+    m_ServerCert(serverCert),
+    m_CertOnlyMode(false)
 {
     m_BaseUrlHttp.setScheme("http");
     m_BaseUrlHttps.setScheme("https");
@@ -36,7 +37,7 @@ NvHTTP::NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert
 NvHTTP::NvHTTP(NvComputer* computer, QNetworkAccessManager* nam) :
     NvHTTP(computer->activeAddress, computer->activeHttpsPort, computer->serverCert, nam)
 {
-
+    m_CertOnlyMode = computer->certOnlyAuth;
 }
 
 void NvHTTP::setServerCert(QSslCertificate serverCert)
@@ -474,10 +475,15 @@ NvHTTP::openConnection(QUrl baseUrl,
     QUrl url(baseUrl);
     url.setPath("/" + command);
 
-    // Use a common UID for Moonlight clients to allow them to quit
+    // For certificate-only authentication, use the certificate fingerprint as uniqueid.
+    // Otherwise, use a common UID for Moonlight clients to allow them to quit
     // games for each other (otherwise GFE gets screwed up and it requires
     // manual intervention to solve).
-    url.setQuery("uniqueid=0123456789ABCDEF&uuid=" +
+    QString uniqueId = m_CertOnlyMode ?
+        IdentityManager::get()->getCertificateFingerprint() :
+        "0123456789ABCDEF";
+
+    url.setQuery("uniqueid=" + uniqueId + "&uuid=" +
                  QUuid::createUuid().toRfc4122().toHex() +
                  ((arguments != nullptr) ? ("&" + arguments) : ""));
 

@@ -61,6 +61,7 @@ NvComputer::NvComputer(QSettings& settings)
     this->pendingQuit = false;
     this->gpuModel = nullptr;
     this->isSupportedServerVersion = true;
+    this->certOnlyAuth = false;
     this->externalPort = this->remoteAddress.port();
     this->activeHttpsPort = 0;
 }
@@ -201,8 +202,17 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
     // some assumptions about Nvidia hardware that don't apply to Sunshine hosts.
     this->isNvidiaServerSoftware = NvHTTP::getXmlString(serverInfo, "state").contains("MJOLNIR");
 
-    this->pairState = NvHTTP::getXmlString(serverInfo, "PairStatus") == "1" ?
-                PS_PAIRED : PS_NOT_PAIRED;
+    // Check if server supports certificate-only authentication
+    this->certOnlyAuth = NvHTTP::getXmlString(serverInfo, "CertOnlyAuth") == "1";
+
+    // For certificate-only hosts that have successfully connected via HTTPS,
+    // treat them as paired since the certificate validates the client
+    if (this->certOnlyAuth && !http.serverCert().isNull()) {
+        this->pairState = PS_PAIRED;
+    } else {
+        this->pairState = NvHTTP::getXmlString(serverInfo, "PairStatus") == "1" ?
+                    PS_PAIRED : PS_NOT_PAIRED;
+    }
     this->currentGameId = NvHTTP::getCurrentGame(serverInfo);
     this->appVersion = NvHTTP::getXmlString(serverInfo, "appversion");
     this->gfeVersion = NvHTTP::getXmlString(serverInfo, "GfeVersion");
@@ -564,6 +574,7 @@ bool NvComputer::update(const NvComputer& that)
     ASSIGN_IF_CHANGED(isNvidiaServerSoftware);
     ASSIGN_IF_CHANGED(maxLumaPixelsHEVC);
     ASSIGN_IF_CHANGED(gpuModel);
+    ASSIGN_IF_CHANGED(certOnlyAuth);
     ASSIGN_IF_CHANGED_AND_NONNULL(serverCert);
     ASSIGN_IF_CHANGED_AND_NONEMPTY(displayModes);
 
