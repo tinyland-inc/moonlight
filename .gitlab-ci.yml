@@ -33,12 +33,14 @@ variables:
     - echo "Architecture $(uname -m)"
 
 # Rocky Linux template - uses Tinyland honey runner with Docker
+# NOTE: Official rockylinux:10 doesn't exist on Docker Hub yet
+# Use community repo: rockylinux/rockylinux:10
 .rocky_linux:
   tags:
     - tinyland
     - linux
     - docker
-  image: rockylinux:10
+  image: rockylinux/rockylinux:10
   before_script:
     - dnf install -y epel-release
     - dnf config-manager --set-enabled crb
