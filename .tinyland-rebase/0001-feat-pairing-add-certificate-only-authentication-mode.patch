@@ -1,0 +1,176 @@
+From aa27d8e9caa10f1460680904c0ddc000b9609f94 Mon Sep 17 00:00:00 2001
+From: OutBot CI <outbot@ci.gitlab.com>
+Date: Sun, 11 Jan 2026 22:44:47 -0500
+Subject: [PATCH] feat(pairing): add certificate-only authentication mode
+
+Add support for certificate-only authentication that bypasses PIN pairing
+when the server explicitly advertises this capability via CertOnlyAuth=1.
+
+Changes:
+- Add certOnlyAuth field to NvComputer to track server capability
+- Implement getCertificateFingerprint() in IdentityManager (SHA256 hash)
+- Modify serverinfo parsing to detect CertOnlyAuth flag and auto-pair
+- Update uniqueid generation to use cert fingerprint in cert-only mode
+- Maintain backward compatibility with standard PIN-based pairing
+
+When CertOnlyAuth=1 is present in serverinfo and HTTPS connection succeeds,
+the client treats the host as pre-paired, skipping PIN prompt. The uniqueid
+parameter is derived from the client certificate fingerprint instead of the
+hardcoded "0123456789ABCDEF" value.
+
+This enables certificate-pre-trusted connections with Sunshine servers that
+have been configured to trust specific client certificates.
+---
+ app/backend/identitymanager.cpp | 10 ++++++++++
+ app/backend/identitymanager.h   |  3 +++
+ app/backend/nvcomputer.cpp      | 15 +++++++++++++--
+ app/backend/nvcomputer.h        |  1 +
+ app/backend/nvhttp.cpp          | 14 ++++++++++----
+ app/backend/nvhttp.h            |  1 +
+ 6 files changed, 38 insertions(+), 6 deletions(-)
+
+diff --git a/app/backend/identitymanager.cpp b/app/backend/identitymanager.cpp
+index 08bfcc17..7d4fb466 100644
+--- a/app/backend/identitymanager.cpp
++++ b/app/backend/identitymanager.cpp
+@@ -2,6 +2,7 @@
+ #include "utils.h"
+ 
+ #include <QDebug>
++#include <QCryptographicHash>
+ 
+ #include <openssl/pem.h>
+ #include <openssl/rsa.h>
+@@ -226,3 +227,12 @@ IdentityManager::getPrivateKey()
+ {
+     return m_CachedPrivateKey;
+ }
++
++QString
++IdentityManager::getCertificateFingerprint()
++{
++    QSslCertificate cert = getSslCertificate();
++    QByteArray der = cert.toDer();
++    QByteArray hash = QCryptographicHash::hash(der, QCryptographicHash::Sha256);
++    return hash.toHex().toUpper();
++}
+diff --git a/app/backend/identitymanager.h b/app/backend/identitymanager.h
+index b19ed1b5..9d324d4c 100644
+--- a/app/backend/identitymanager.h
++++ b/app/backend/identitymanager.h
+@@ -17,6 +17,9 @@ public:
+     QByteArray
+     getPrivateKey();
+ 
++    QString
++    getCertificateFingerprint();
++
+     QSslConfiguration
+     getSslConfig();
+ 
+diff --git a/app/backend/nvcomputer.cpp b/app/backend/nvcomputer.cpp
+index f86e1df1..62d65392 100644
+--- a/app/backend/nvcomputer.cpp
++++ b/app/backend/nvcomputer.cpp
+@@ -61,6 +61,7 @@ NvComputer::NvComputer(QSettings& settings)
+     this->pendingQuit = false;
+     this->gpuModel = nullptr;
+     this->isSupportedServerVersion = true;
++    this->certOnlyAuth = false;
+     this->externalPort = this->remoteAddress.port();
+     this->activeHttpsPort = 0;
+ }
+@@ -201,8 +202,17 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
+     // some assumptions about Nvidia hardware that don't apply to Sunshine hosts.
+     this->isNvidiaServerSoftware = NvHTTP::getXmlString(serverInfo, "state").contains("MJOLNIR");
+ 
+-    this->pairState = NvHTTP::getXmlString(serverInfo, "PairStatus") == "1" ?
+-                PS_PAIRED : PS_NOT_PAIRED;
++    // Check if server supports certificate-only authentication
++    this->certOnlyAuth = NvHTTP::getXmlString(serverInfo, "CertOnlyAuth") == "1";
++
++    // For certificate-only hosts that have successfully connected via HTTPS,
++    // treat them as paired since the certificate validates the client
++    if (this->certOnlyAuth && !http.serverCert().isNull()) {
++        this->pairState = PS_PAIRED;
++    } else {
++        this->pairState = NvHTTP::getXmlString(serverInfo, "PairStatus") == "1" ?
++                    PS_PAIRED : PS_NOT_PAIRED;
++    }
+     this->currentGameId = NvHTTP::getCurrentGame(serverInfo);
+     this->appVersion = NvHTTP::getXmlString(serverInfo, "appversion");
+     this->gfeVersion = NvHTTP::getXmlString(serverInfo, "GfeVersion");
+@@ -564,6 +574,7 @@ bool NvComputer::update(const NvComputer& that)
+     ASSIGN_IF_CHANGED(isNvidiaServerSoftware);
+     ASSIGN_IF_CHANGED(maxLumaPixelsHEVC);
+     ASSIGN_IF_CHANGED(gpuModel);
++    ASSIGN_IF_CHANGED(certOnlyAuth);
+     ASSIGN_IF_CHANGED_AND_NONNULL(serverCert);
+     ASSIGN_IF_CHANGED_AND_NONEMPTY(displayModes);
+ 
+diff --git a/app/backend/nvcomputer.h b/app/backend/nvcomputer.h
+index 3e9c828e..d1ffb8e2 100644
+--- a/app/backend/nvcomputer.h
++++ b/app/backend/nvcomputer.h
+@@ -100,6 +100,7 @@ public:
+     int serverCodecModeSupport;
+     QString gpuModel;
+     bool isSupportedServerVersion;
++    bool certOnlyAuth;
+ 
+     // Persisted traits
+     NvAddress localAddress;
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+index 1d7d706b..a0b0fb87 100644
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -20,7 +20,8 @@
+ 
+ NvHTTP::NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert, QNetworkAccessManager* nam) :
+     m_Nam(nam ? nam : new QNetworkAccessManager(this)),
+-    m_ServerCert(serverCert)
++    m_ServerCert(serverCert),
++    m_CertOnlyMode(false)
+ {
+     m_BaseUrlHttp.setScheme("http");
+     m_BaseUrlHttps.setScheme("https");
+@@ -36,7 +37,7 @@ NvHTTP::NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert
+ NvHTTP::NvHTTP(NvComputer* computer, QNetworkAccessManager* nam) :
+     NvHTTP(computer->activeAddress, computer->activeHttpsPort, computer->serverCert, nam)
+ {
+-
++    m_CertOnlyMode = computer->certOnlyAuth;
+ }
+ 
+ void NvHTTP::setServerCert(QSslCertificate serverCert)
+@@ -474,10 +475,15 @@ NvHTTP::openConnection(QUrl baseUrl,
+     QUrl url(baseUrl);
+     url.setPath("/" + command);
+ 
+-    // Use a common UID for Moonlight clients to allow them to quit
++    // For certificate-only authentication, use the certificate fingerprint as uniqueid.
++    // Otherwise, use a common UID for Moonlight clients to allow them to quit
+     // games for each other (otherwise GFE gets screwed up and it requires
+     // manual intervention to solve).
+-    url.setQuery("uniqueid=0123456789ABCDEF&uuid=" +
++    QString uniqueId = m_CertOnlyMode ?
++        IdentityManager::get()->getCertificateFingerprint() :
++        "0123456789ABCDEF";
++
++    url.setQuery("uniqueid=" + uniqueId + "&uuid=" +
+                  QUuid::createUuid().toRfc4122().toHex() +
+                  ((arguments != nullptr) ? ("&" + arguments) : ""));
+ 
+diff --git a/app/backend/nvhttp.h b/app/backend/nvhttp.h
+index 27caa441..c442e938 100644
+--- a/app/backend/nvhttp.h
++++ b/app/backend/nvhttp.h
+@@ -198,4 +198,5 @@ private:
+     NvAddress m_Address;
+     QNetworkAccessManager* m_Nam;
+     QSslCertificate m_ServerCert;
++    bool m_CertOnlyMode;
+ };
+-- 
+2.51.2
+
